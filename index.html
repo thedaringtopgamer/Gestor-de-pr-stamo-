@@ -1417,6 +1417,7 @@ document.write('<style>#app,#login-screen,#ruta-selector{display:none}</style>')
         <span style="font-size:13px;color:var(--text-muted);font-weight:500">Fecha:</span>
         <input type="date" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" id="panel-fecha" onchange="renderPanelRecolector(true)" style="flex:1;padding:7px 10px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:13px;font-family:'DM Sans',sans-serif;outline:none">
         <span id="panel-fecha-readonly" style="display:none;flex:1;padding:7px 10px;font-size:13px;font-weight:600;color:var(--text)"></span>
+        <button id="btn-recalc-caja" onclick="recalcularCajaDesdeAyer()" style="display:none;background:#f59e0b;color:#fff;border:none;border-radius:var(--radius);padding:7px 10px;font-size:13px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif;white-space:nowrap">🔄</button>
         <button id="btn-imprimir-panel" onclick="imprimirPanelRecolector()" style="background:#1e40af;color:#fff;border:none;border-radius:var(--radius);padding:7px 14px;font-size:13px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif;white-space:nowrap">🖨 Imprimir</button>
       </div>
       <div id="_panel-hist-botones-reales" style="display:flex;gap:8px;margin-bottom:14px">
@@ -8164,19 +8165,12 @@ function renderPanelRecolector(userPickedDate){
   var rutaCajaKey=rutaActual||'todas';
   var _baseKey=rutaCajaKey+'_'+fecha;
   var baseGuardada;
-  // Los últimos 5 días (contando hoy) nunca confían en la caché automática (_cf_) — siempre se
-  // recalculan día por día con los movimientos reales, para que un valor guardado antes de un
-  // abono/gasto/renovación tardío (o por un dispositivo que llevaba rato sin sincronizar) no se
-  // quede pegado. Una base fijada a mano (_m_) y los días ya cerrados hace más de 5 días sí se
-  // respetan tal cual, sin recalcular de más.
-  var _diffHoyFecha=Math.round((new Date(_diaOp+'T12:00:00')-new Date(fecha+'T12:00:00'))/86400000);
-  var _fechaEnVentanaRecalc=_diffHoyFecha>=0&&_diffHoyFecha<=5;
 
   if(bases['_m_'+_baseKey]){
     // Admin cambió la base manualmente este día — respetar
     baseGuardada=parseInt(bases[_baseKey])||0;
-  } else if(!_fechaEnVentanaRecalc&&bases['_cf_'+_baseKey]!==undefined&&bases['_cf_'+_baseKey]!==null&&bases['_cf_'+_baseKey]!==''){
-    // Usar carry-forward cacheado (puede ser 0 legítimamente) — solo fuera de la ventana de recálculo
+  } else if(bases['_cf_'+_baseKey]!==undefined&&bases['_cf_'+_baseKey]!==null&&bases['_cf_'+_baseKey]!==''){
+    // Usar carry-forward cacheado (puede ser 0 legítimamente)
     baseGuardada=parseInt(bases['_cf_'+_baseKey])||0;
   } else {
     // Reconstruir la cadena de bases día por día desde el último día con base conocida hasta
@@ -8206,9 +8200,7 @@ function renderPanelRecolector(userPickedDate){
     for(var _d=0;_d<=60;_d++){
       var _curStr=_cursor.toISOString().split('T')[0];
       var _curKey=rutaCajaKey+'_'+_curStr;
-      var _curDiffHoy=Math.round((new Date(_diaOp+'T12:00:00')-new Date(_curStr+'T12:00:00'))/86400000);
-      var _curEnVentanaRecalc=_curDiffHoy>=0&&_curDiffHoy<=5;
-      var _hayCfConfiable=!_curEnVentanaRecalc&&bases['_cf_'+_curKey]!==undefined&&bases['_cf_'+_curKey]!==null&&bases['_cf_'+_curKey]!=='';
+      var _hayCfConfiable=bases['_cf_'+_curKey]!==undefined&&bases['_cf_'+_curKey]!==null&&bases['_cf_'+_curKey]!=='';
       var _hayManualOLegado=bases['_m_'+_curKey]||bases[_curKey]!==undefined;
       if(_hayCfConfiable||_hayManualOLegado){
         _baseConocida=_hayManualOLegado?(parseInt(bases[_curKey])||0):(parseInt(bases['_cf_'+_curKey])||0);
@@ -8251,6 +8243,8 @@ function renderPanelRecolector(userPickedDate){
 
   var wrapBase=document.getElementById('caja-base-wrap');
   if(wrapBase) wrapBase.style.display=(rolActual==='admin')?'':'none';
+  var btnRecalc=document.getElementById('btn-recalc-caja');
+  if(btnRecalc) btnRecalc.style.display=(rolActual==='admin'&&!_panelHistoricoId)?'':'none';
   var inputBase=document.getElementById('caja-base');
   inputBase.value=baseGuardada>0?fmt(baseGuardada):'';
   var wrapSalida=document.getElementById('caja-salida-wrap');
@@ -8289,6 +8283,34 @@ function renderPanelRecolector(userPickedDate){
     bases['_cf_'+_mananaKey]=cajaTotal;
     _guardarSoloBases();
   }
+}
+
+// Recalcula la Caja "a mano", igual que hace el admin cuando entra manualmente a ver los días
+// anteriores uno por uno: le echa un vistazo a los últimos 4 días (del más viejo al más
+// reciente, nunca junta días), y al terminar recarga la página para traer todo ya actualizado
+// desde la nube. No cambia ninguna fórmula — solo dispara el mismo render que ya se usa al
+// cambiar la fecha a mano.
+async function recalcularCajaDesdeAyer(){
+  if(rolActual!=='admin') return;
+  var btn=document.getElementById('btn-recalc-caja');
+  if(btn){ btn.disabled=true; btn.textContent='⏳'; }
+  toast('🔄 Recalculando los últimos días...');
+  var fechaEl=document.getElementById('panel-fecha');
+  var hoy=diaOperativo();
+  var dias=[];
+  for(var i=4;i>=1;i--){
+    var d=new Date(hoy+'T12:00:00'); d.setDate(d.getDate()-i);
+    dias.push(d.toISOString().split('T')[0]);
+  }
+  for(var k=0;k<dias.length;k++){
+    fechaEl.value=dias[k];
+    renderPanelRecolector(true);
+    await new Promise(function(res){ setTimeout(res,400); });
+  }
+  fechaEl.value=hoy;
+  renderPanelRecolector(true);
+  await new Promise(function(res){ setTimeout(res,900); });
+  location.reload();
 }
 
 async function _autoBackupDiario(){
