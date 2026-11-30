@@ -8332,6 +8332,7 @@ function exportarBackup(){
     bases:bases,
     salidas:salidas,
     metas:metas,
+    saldoInicios:saldoInicios,
     invOverrides:invOverrides,
     clientesBloqueados:clientesBloqueados
   };
@@ -8402,6 +8403,11 @@ function importarBackup(input){
   reader.onload=function(e){
     try{
       var datos=JSON.parse(e.target.result);
+      // "Backup completo" guarda la mayoría de las claves anidadas bajo datos.supabase (con los
+      // nombres tal como están en la nube) en vez de al nivel superior como hace el backup
+      // normal — se busca ahí también, para que los dos tipos de backup restauren igual de
+      // completo y no se pierda nada silenciosamente.
+      var nube=(datos&&datos.supabase&&typeof datos.supabase==='object')?datos.supabase:{};
       if(!datos||typeof datos!=='object'
         ||!Array.isArray(datos.prestamos)
         ||!Array.isArray(datos.pagos)
@@ -8416,18 +8422,29 @@ function importarBackup(input){
       }
       prestamos=datos.prestamos;
       pagos=datos.pagos;
-      cobrosAdmin=datos.cobrosAdmin||[];
-      gastos=datos.gastos||[];
-      renovaciones=datos.renovaciones||[];
-      if(Array.isArray(datos.inversiones)) inversiones=datos.inversiones;
-      if(Array.isArray(datos.cierres)) cierres=datos.cierres;
-      if(Array.isArray(datos.cierresDiarios)) cierresDiarios=datos.cierresDiarios;
-      if(datos.cajasCerradas&&typeof datos.cajasCerradas==='object') cajasCerradas=datos.cajasCerradas;
-      if(datos.bases&&typeof datos.bases==='object') bases=datos.bases;
-      if(datos.salidas&&typeof datos.salidas==='object') salidas=datos.salidas;
-      if(datos.metas&&typeof datos.metas==='object') metas=datos.metas;
-      if(datos.invOverrides&&typeof datos.invOverrides==='object') invOverrides=datos.invOverrides;
-      if(datos.clientesBloqueados&&typeof datos.clientesBloqueados==='object'&&!Array.isArray(datos.clientesBloqueados)) clientesBloqueados=datos.clientesBloqueados;
+      cobrosAdmin=datos.cobrosAdmin||nube.cobrosadmin||[];
+      gastos=datos.gastos||nube.gastos||[];
+      renovaciones=datos.renovaciones||nube.renovaciones||[];
+      var _inversiones=Array.isArray(datos.inversiones)?datos.inversiones:nube.inversiones;
+      if(Array.isArray(_inversiones)) inversiones=_inversiones;
+      var _cierres=Array.isArray(datos.cierres)?datos.cierres:nube.cierres;
+      if(Array.isArray(_cierres)) cierres=_cierres;
+      var _cierresDiarios=Array.isArray(datos.cierresDiarios)?datos.cierresDiarios:nube.cierres_diarios;
+      if(Array.isArray(_cierresDiarios)) cierresDiarios=_cierresDiarios;
+      var _cajasCerradas=(datos.cajasCerradas&&typeof datos.cajasCerradas==='object')?datos.cajasCerradas:nube.cajas_cerradas;
+      if(_cajasCerradas&&typeof _cajasCerradas==='object') cajasCerradas=_cajasCerradas;
+      var _bases=(datos.bases&&typeof datos.bases==='object')?datos.bases:nube.bases;
+      if(_bases&&typeof _bases==='object') bases=_bases;
+      var _salidas=(datos.salidas&&typeof datos.salidas==='object')?datos.salidas:nube.salidas;
+      if(_salidas&&typeof _salidas==='object') salidas=_salidas;
+      var _metas=(datos.metas&&typeof datos.metas==='object')?datos.metas:nube.metas;
+      if(_metas&&typeof _metas==='object') metas=_metas;
+      var _saldoInicios=(datos.saldoInicios&&typeof datos.saldoInicios==='object')?datos.saldoInicios:nube.saldoInicios;
+      if(_saldoInicios&&typeof _saldoInicios==='object') saldoInicios=_saldoInicios;
+      var _invOverrides=(datos.invOverrides&&typeof datos.invOverrides==='object')?datos.invOverrides:nube.inv_overrides;
+      if(_invOverrides&&typeof _invOverrides==='object') invOverrides=_invOverrides;
+      var _clientesBloqueados=(datos.clientesBloqueados&&typeof datos.clientesBloqueados==='object'&&!Array.isArray(datos.clientesBloqueados))?datos.clientesBloqueados:nube.clientes_bloqueados;
+      if(_clientesBloqueados&&typeof _clientesBloqueados==='object'&&!Array.isArray(_clientesBloqueados)) clientesBloqueados=_clientesBloqueados;
       guardarDatos();
       toast('✓ Backup del '+_fechaBackup+' restaurado correctamente');
       closeMenu();
