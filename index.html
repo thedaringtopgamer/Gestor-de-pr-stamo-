@@ -6469,16 +6469,16 @@ function _autoProximaFecha(p, advance){
   if(d.saldoPendiente<=0){ p.proximaFechaPago=null; return; }
   if(!advance||advance<=0) return; // pago parcial: la fecha se queda igual
   var tipo=p.tipo||'Quincenal';
-  var base;
+  var base=p.proximaFechaPago?parseLocalDate(p.proximaFechaPago):parseLocalDate(p.fechaInicio);
   if(tipo==='Quincenal'){
-    // Calcular siempre desde fechaInicio + número de cuota, para que la pareja de días
-    // del mes nunca se desalinee por el ajuste de fin de semana de pagos anteriores
-    base=getCuotaVencimiento(p, d.cuotasPagadas+1);
-    p.proximaFechaPago=base.getFullYear()+'-'+String(base.getMonth()+1).padStart(2,'0')+'-'+String(base.getDate()).padStart(2,'0');
-    return;
-  }
-  base=p.proximaFechaPago?parseLocalDate(p.proximaFechaPago):parseLocalDate(p.fechaInicio);
-  if(tipo==='Diario'){
+    // Saltar desde la próxima fecha YA vigente (se actualiza en cada pago y renovación, así
+    // que siempre está al día) tantas parejas de días como cuotas se acaben de completar —
+    // nunca depende de un ancla histórica (_primeraFechaPago/_primeraFechaPagoCuota) que
+    // puede quedar desincronizada por renovaciones viejas y hacer que la fecha calculada
+    // retroceda a una fecha ya pasada en vez de avanzar a la siguiente quincena.
+    for(var i=0;i<advance;i++){ base=_proximaFechaQuincenal(base); }
+    base=siguienteDiaHabil(base);
+  } else if(tipo==='Diario'){
     base=addDiasHabiles(base, advance);
   } else {
     base.setDate(base.getDate()+(p.diasPorCuota||15)*advance);
