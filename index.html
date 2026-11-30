@@ -6246,11 +6246,17 @@ function mensajeAbono(p){
   var pp=pagos.filter(function(x){return x.id_prestamo===p.id;});
   var ultimo=pp.length?pp[pp.length-1]:null;
   var montoAbonado=ultimo?ultimo.montoAbonado:0;
-  // Progreso días/cuotas
-  var _esLargoM=(p.tipo==='Diario'&&(p.cantidadDeQuincenas||30)>=60)||(p.tipo==='Semanal'&&(p.cantidadDeQuincenas||5)>6);
-  var _tdiasM=_esLargoM?60:30;
-  var cuotaDiaria=p.Total_A_Cobrar>0?p.Total_A_Cobrar/_tdiasM:0;
-  var diasPagados=cuotaDiaria>0?Math.min(_tdiasM,Math.floor(d.totalPagado/cuotaDiaria)):0;
+  // Progreso días/cuotas — para Quincenal se muestran las cuotas reales (ej. 1/3), no un
+  // equivalente en días inventado que no tiene que ver con la cantidad real de quincenas.
+  var diasPagados,_tdiasM;
+  if(p.tipo==='Quincenal'){
+    diasPagados=d.cuotasPagadas; _tdiasM=p.cantidadDeQuincenas;
+  } else {
+    var _esLargoM=(p.tipo==='Diario'&&(p.cantidadDeQuincenas||30)>=60)||(p.tipo==='Semanal'&&(p.cantidadDeQuincenas||5)>6);
+    _tdiasM=_esLargoM?60:30;
+    var cuotaDiaria=p.Total_A_Cobrar>0?p.Total_A_Cobrar/_tdiasM:0;
+    diasPagados=cuotaDiaria>0?Math.min(_tdiasM,Math.floor(d.totalPagado/cuotaDiaria)):0;
+  }
   // Próxima fecha de pago con día de semana
   var fechaProxStr='Préstamo cancelado ✅';
   if(d.saldoPendiente>0){
@@ -6297,10 +6303,15 @@ function mensajeAbonoAt(p, targetPagoId){
   var saldoPendiente=Math.max(0,p.Total_A_Cobrar-totalPagado);
   var cuotasPagadas=Math.min(p.cantidadDeQuincenas,Math.floor(totalPagado/p.Cuota_Quincenal));
   var adelanto=totalPagado-(cuotasPagadas*p.Cuota_Quincenal);
-  var _esLargoA=(p.tipo==='Diario'&&(p.cantidadDeQuincenas||30)>=60)||(p.tipo==='Semanal'&&(p.cantidadDeQuincenas||5)>6);
-  var _tdiasA=_esLargoA?60:30;
-  var cuotaDiaria=p.Total_A_Cobrar>0?p.Total_A_Cobrar/_tdiasA:0;
-  var diasPagados=cuotaDiaria>0?Math.min(_tdiasA,Math.floor(totalPagado/cuotaDiaria)):0;
+  var diasPagados,_tdiasA;
+  if(p.tipo==='Quincenal'){
+    diasPagados=cuotasPagadas; _tdiasA=p.cantidadDeQuincenas;
+  } else {
+    var _esLargoA=(p.tipo==='Diario'&&(p.cantidadDeQuincenas||30)>=60)||(p.tipo==='Semanal'&&(p.cantidadDeQuincenas||5)>6);
+    _tdiasA=_esLargoA?60:30;
+    var cuotaDiaria=p.Total_A_Cobrar>0?p.Total_A_Cobrar/_tdiasA:0;
+    diasPagados=cuotaDiaria>0?Math.min(_tdiasA,Math.floor(totalPagado/cuotaDiaria)):0;
+  }
   var fechaProxStr='Préstamo cancelado ✅';
   if(saldoPendiente>0){
     // Usar el siguiente pago real del historial; si no existe, calcular desde la fecha del pago actual
