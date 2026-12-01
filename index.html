@@ -1624,6 +1624,19 @@ document.write('<style>#app,#login-screen,#ruta-selector{display:none}</style>')
     </div>
   </div>
 
+  <div id="modal-base-inicio" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:8500;align-items:flex-end;justify-content:center" onclick="cerrarModalBaseInicio()">
+    <div style="background:#fff;border-radius:20px 20px 0 0;padding:24px 20px 32px;width:100%;max-width:390px" onclick="event.stopPropagation()">
+      <p style="font-size:16px;font-weight:700;margin-bottom:4px">💵 Corregir Base de caja al arrancar</p>
+      <p style="font-size:12px;color:var(--text-muted);margin-bottom:16px" id="modal-base-inicio-txt"></p>
+      <div class="field-group"><label>Base correcta</label>
+        <div style="display:flex;gap:8px">
+          <input type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="numeric" id="base-inicio-periodo-input" placeholder="0" oninput="fmtMoneyInput(this)" style="flex:1;padding:9px 12px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:15px;font-family:'DM Sans',sans-serif;outline:none;box-sizing:border-box;font-weight:600">
+          <button onclick="guardarBaseInicioPeriodo()" style="background:#16a34a;color:#fff;border:none;border-radius:var(--radius);padding:9px 14px;font-size:13px;font-weight:700;font-family:'DM Sans',sans-serif;cursor:pointer;white-space:nowrap">💾 Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== RENOVAR ==================== -->
   <div id="screen-renovar" class="screen">
     <div class="navbar">
@@ -3166,6 +3179,33 @@ function _baseInicioPeriodo(ruta,tipo,desde,hoy){
   }
   return 0;
 }
+// Como "Base de caja al arrancar" se cachea una sola vez (ver comentario arriba) y nunca se
+// vuelve a leer sola, si quedó mal desde el principio (ej. una Caja que en ese momento todavía
+// no estaba bien calculada) hay que poder corregirla a mano — no se arregla recalculando la
+// Caja después, porque este número ya no vuelve a mirarla.
+var _baseInicioEditCtx=null;
+function editarBaseInicioPeriodo(tipo,ruta,desde){
+  if(rolActual!=='admin') return;
+  _baseInicioEditCtx={tipo:tipo,ruta:ruta,desde:desde};
+  var sufijo=tipo==='mes'?'mesB':'semanaB';
+  var clave=ruta+'|'+sufijo+'|'+desde;
+  var actual=typeof saldoInicios[clave]==='number'?saldoInicios[clave]:0;
+  document.getElementById('modal-base-inicio-txt').textContent=(tipo==='mes'?'Mes':'Semana')+' que empezó el '+desde+' · '+ruta;
+  document.getElementById('base-inicio-periodo-input').value=actual>0?fmt(actual):'';
+  document.getElementById('modal-base-inicio').style.display='flex';
+}
+function cerrarModalBaseInicio(){ document.getElementById('modal-base-inicio').style.display='none'; }
+function guardarBaseInicioPeriodo(){
+  if(!_baseInicioEditCtx) return;
+  var nuevo=readMoneyInput('base-inicio-periodo-input');
+  var sufijo=_baseInicioEditCtx.tipo==='mes'?'mesB':'semanaB';
+  var clave=_baseInicioEditCtx.ruta+'|'+sufijo+'|'+_baseInicioEditCtx.desde;
+  saldoInicios[clave]=nuevo;
+  guardarDatos();
+  cerrarModalBaseInicio();
+  toast('✓ Base de arranque corregida: ₡'+fmt(nuevo));
+  renderCierres();
+}
 function _calcCierreData(desde,hasta,rutaParam){
   var ruta=rutaParam||(rutaInvFiltro||'todas');
   var porRuta=function(p){ return ruta==='todas'||(p.ruta===ruta); };
@@ -3433,7 +3473,7 @@ function _verListaEntregadosHist(cierreId){
     :'<p style="color:#6b7280;font-size:14px;text-align:center;margin-top:40px">Nadie recibió efectivo en renovaciones este período.</p>';
   goTo('screen-nuevos-periodo');
 }
-function _statsHtml(d,tipo,histCierreId,sinLapiz){
+function _statsHtml(d,tipo,histCierreId,sinLapiz,rutaEdit,desdeEdit){
   // Si viene de un cierre del historial (ya cerrado), las lupitas de Clientes nuevos/Gastos
   // deben mostrar los datos de ESE cierre específico, no los de la semana/mes en curso.
   var _clickNuevos=histCierreId?('_verListaNuevosHist(\''+histCierreId+'\')'):('_verListaNuevos(\''+tipo+'\')');
@@ -3459,7 +3499,13 @@ function _statsHtml(d,tipo,histCierreId,sinLapiz){
     +(typeof d.saldoFin==='number'?'<div style="background:#f3f4f6;border-radius:8px;padding:8px"><div style="color:#6b7280">🏁 Saldo fin</div><div style="font-weight:700;color:#374151">'+_fmtCol(d.saldoFin)+'</div></div>':'')
     +(typeof d.clientesInicio==='number'?'<div style="background:#f3f4f6;border-radius:8px;padding:8px"><div style="color:#6b7280">📍 Clientes activos inicio</div><div style="font-weight:700;color:#374151">'+d.clientesInicio+'</div></div>':'')
     +(typeof d.clientesFin==='number'?'<div style="background:#f3f4f6;border-radius:8px;padding:8px"><div style="color:#6b7280">🏁 Clientes activos fin</div><div style="font-weight:700;color:#374151">'+d.clientesFin+'</div></div>':'')
-    +(d.baseInicio?'<div style="background:#f3f4f6;border-radius:8px;padding:8px;grid-column:span 2"><div style="color:#6b7280">💵 Base de caja al arrancar</div><div style="font-weight:700;color:#374151">'+_fmtCol(d.baseInicio)+'</div></div>':'')
+    +(d.baseInicio?(function(){
+      // Solo editable en vivo (no en un cierre ya cerrado del historial), y solo cuando se
+      // conoce la ruta/fecha exactas del período — así se puede corregir a mano si ese número
+      // (que se cachea una sola vez y no se vuelve a recalcular) quedó mal desde el principio.
+      var _editable=rutaEdit&&desdeEdit&&!histCierreId&&rolActual==='admin';
+      return '<div style="background:#f3f4f6;border-radius:8px;padding:8px;grid-column:span 2'+(_editable?';cursor:pointer':'')+'"'+(_editable?' onclick="editarBaseInicioPeriodo(\''+tipo+'\',\''+rutaEdit+'\',\''+desdeEdit+'\')"':'')+'><div style="color:#6b7280">💵 Base de caja al arrancar'+(_editable?' ✏️':'')+'</div><div style="font-weight:700;color:#374151">'+_fmtCol(d.baseInicio)+'</div></div>';
+    })():'')
     +'<div style="background:#f0fdf4;border-radius:8px;padding:8px"><div style="color:#6b7280">💰 Recogida</div><div style="font-weight:700;color:#166534">'+_fmtCol(recogidaVal)+'</div></div>'
     +'<div style="background:#dbeafe;border-radius:8px;padding:8px"><div style="color:#6b7280">📤 Prestado</div><div style="font-weight:700;color:#1e40af">'+_fmtCol(prestadoVal)+'</div></div>'
     +'<div style="background:#f3f4f6;border-radius:8px;overflow:hidden">'
@@ -3755,7 +3801,7 @@ function renderCierres(){
   window._idsEntregados_semana=dSem.idsEntregadosRenov||[];
   window._filtroGastos_semana={desde:inicioSem,hasta:hoy,ruta:rFiltro};
   window._gastosListaTodas_semana=null;
-  if(elStatsSem) elStatsSem.innerHTML=_statsHtml(dSem,'semana')
+  if(elStatsSem) elStatsSem.innerHTML=_statsHtml(dSem,'semana',null,false,rFiltro,inicioSem)
     +_barMeta(dSem.prestado+dSem.montoRenov,_ritmo?_ritmo.metaSemanaDinamica:metaSem,'Meta préstamos semana',true,false,_ritmo?_ritmo.diferenciaSemana:undefined)
     +_barMeta(dSem.numPrestamos,_ritmoClientes?_ritmoClientes.metaSemanaDinamica:metaSemC,'Meta clientes nuevos semana',false,true,_ritmoClientes?_ritmoClientes.diferenciaSemana:undefined);
   var elPorRutaSem=document.getElementById('cierre-semana-porruta');
@@ -3826,7 +3872,7 @@ function renderCierres(){
   window._idsEntregados_mes=dMes.idsEntregadosRenov||[];
   window._filtroGastos_mes={desde:inicioMes,hasta:hoy,ruta:rFiltroMes};
   window._gastosListaTodas_mes=null;
-  if(elStatsMes) elStatsMes.innerHTML=_statsHtml(dMes,'mes')
+  if(elStatsMes) elStatsMes.innerHTML=_statsHtml(dMes,'mes',null,false,rFiltro,inicioMes)
     +_barMeta(dMes.prestado+dMes.montoRenov,metaPrestamos,'Meta préstamos mes',true,false,_ritmo?_ritmo.diferenciaMes:undefined)
     +_barMeta(dMes.numPrestamos,metaClientes,'Meta clientes nuevos mes',false,true,_ritmoClientes?_ritmoClientes.diferenciaMes:undefined)
     +_barMetaTarjetas(activosCartera,metaTarjetas);
