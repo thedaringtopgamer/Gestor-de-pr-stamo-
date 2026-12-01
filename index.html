@@ -8297,7 +8297,7 @@ function renderPanelRecolector(userPickedDate){
   var wrapBase=document.getElementById('caja-base-wrap');
   if(wrapBase) wrapBase.style.display=(rolActual==='admin')?'':'none';
   var btnRecalc=document.getElementById('btn-recalc-caja');
-  if(btnRecalc) btnRecalc.style.display=(rolActual==='admin'&&!_panelHistoricoId)?'':'none';
+  if(btnRecalc) btnRecalc.style.display=(!_panelHistoricoId)?'':'none';
   var inputBase=document.getElementById('caja-base');
   inputBase.value=baseGuardada>0?fmt(baseGuardada):'';
   var wrapSalida=document.getElementById('caja-salida-wrap');
@@ -8344,7 +8344,6 @@ function renderPanelRecolector(userPickedDate){
 // desde la nube. No cambia ninguna fórmula — solo dispara el mismo render que ya se usa al
 // cambiar la fecha a mano.
 async function recalcularCajaDesdeAyer(){
-  if(rolActual!=='admin') return;
   var btn=document.getElementById('btn-recalc-caja');
   if(btn){ btn.disabled=true; btn.textContent='⏳'; }
   toast('🔄 Recalculando los últimos días...');
