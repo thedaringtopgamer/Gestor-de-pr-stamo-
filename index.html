@@ -4779,7 +4779,13 @@ function _ajustarPaddingNavbar(){
   activo.style.paddingTop=nav.offsetHeight+'px';
 }
 window.addEventListener('resize',_ajustarPaddingNavbar);
+var _scrollGuardado={};
 function goTo(id){
+  // Recordar dónde iba el scroll de la pantalla que se deja, para restaurarlo si se vuelve
+  // a ella con "Volver" (si no, siempre aparecía arriba del todo, aunque se estuviera a la
+  // mitad o al final de una lista larga).
+  var _actualScreen=document.querySelector('.screen.active');
+  if(_actualScreen) _scrollGuardado[_actualScreen.id]=window.scrollY||0;
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('active');});
   document.getElementById(id).classList.add('active');
   if(historial[historial.length-1]!==id) historial.push(id);
@@ -4864,6 +4870,11 @@ function goBack(){
   }
   if(prev==='screen-home') updateHome();
   _ajustarPaddingNavbar();
+  // Restaurar el scroll donde estaba antes de entrar a la pantalla que se deja (ver goTo)
+  if(_scrollGuardado[prev]!==undefined){
+    var _yGuardado=_scrollGuardado[prev];
+    requestAnimationFrame(function(){ window.scrollTo(0,_yGuardado); });
+  }
 }
 
 function toggleMenu(){
@@ -5677,6 +5688,12 @@ function _diaSemanaCliente(p){
   return -1;
 }
 function renderTarjetas(filtro){
+  // Si no se pasa filtro explícito (ej. al volver de una tarjeta), usar lo que ya esté escrito
+  // en la barra de búsqueda — así no hay que tocar "Buscar" de nuevo para que se vuelva a aplicar.
+  if(filtro===undefined){
+    var _fe=document.getElementById('filtro-tarjetas');
+    filtro=_fe?_fe.value:'';
+  }
   var lista=document.getElementById('tarjetas-lista');
   var f=(filtro||'').toLowerCase().trim();
   // Detectar búsqueda por día: /lunes = próximo lunes exacto; lunes = cualquier lunes
